@@ -33,6 +33,12 @@ const PHYSICS = {
   pipeInterval: 2200,   // ms between new pairs (wider horizontal gap)
 };
 
+const FRAME_MS = 1000 / 60;
+
+function frameScale(dt) {
+  return Math.min(dt / FRAME_MS, 2);
+}
+
 // vertical gap: 42% of playable height  (wider than before)
 function fireGap()   { return (H - GROUND_H) * 0.42; }
 
@@ -64,10 +70,11 @@ const bird = {
 
   releaseFlap() { this.holding = false; },
 
-  update() {
-    if (this.holding && this.vy < 0) this.vy += PHYSICS.holdBonus;
-    this.vy  = Math.min(this.vy + PHYSICS.gravity, PHYSICS.maxFall);
-    this.y  += this.vy;
+  update(dt) {
+    const scale = frameScale(dt);
+    if (this.holding && this.vy < 0) this.vy += PHYSICS.holdBonus * scale;
+    this.vy  = Math.min(this.vy + PHYSICS.gravity * scale, PHYSICS.maxFall);
+    this.y  += this.vy * scale;
     this.rot = Math.min(Math.max(this.vy * 3.5, -30), 85);
     const spd = this.vy < 0 ? 3 : 6;
     if (++this.wingTimer >= spd) {
@@ -139,40 +146,7 @@ function spawnJetParticles(jet, dt) {
   }
 }
 
-// Separate spark pool — erupts continuously
-function spawnSparks(jet, dt, gapEdgeY) {
-  if (!jet.sparkTimer) jet.sparkTimer = 0;
-  jet.sparkTimer += dt;
-  while (jet.sparkTimer >= 28) {
-    jet.sparkTimer -= 28;
-    const dir   = jet.dir;
-    const span  = Math.abs(gapEdgeY - jet.nozzleY);
-    const count = 4 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < count; i++) {
-      // Sparks erupt from random heights along the flame column
-      const frac = 0.05 + Math.random() * 0.7;
-      const sy   = jet.nozzleY + dir * span * frac;
-      // Initial velocity: mostly sideways, slight component along flame dir
-      const angle  = (Math.random() - 0.5) * Math.PI * 0.9;
-      const speed  = 2.5 + Math.random() * 4.5;
-      if (!jet.sparks) jet.sparks = [];
-      jet.sparks.push({
-        x:    jet.nozzleX + (Math.random() - 0.5) * 18,
-        y:    sy,
-        vx:   Math.cos(angle) * speed,
-        vy:   Math.sin(angle) * speed * 0.5 + dir * (0.5 + Math.random() * 1.5),
-        life: 0.5 + Math.random() * 0.7,
-        maxLife: 1,
-        r:    1.2 + Math.random() * 2.2,
-        hue:  40 + Math.random() * 20,
-        trail: [],
-      });
-    }
-  }
-}
-
 function updateJetParticles(jet) {
-  // Puffs
   for (const p of jet.particles) {
     p.x    += p.vx;
     p.y    += p.vy;
@@ -181,19 +155,6 @@ function updateJetParticles(jet) {
     p.life -= 0.024;
   }
   jet.particles = jet.particles.filter(p => p.life > 0 && p.r > 0.8);
-
-  // Sparks — gravity pulls them back toward flame origin
-  if (!jet.sparks) jet.sparks = [];
-  for (const s of jet.sparks) {
-    s.trail.push({ x: s.x, y: s.y });
-    if (s.trail.length > 6) s.trail.shift();
-    s.x    += s.vx;
-    s.y    += s.vy;
-    s.vx   *= 0.97;
-    s.vy   += jet.dir === -1 ? 0.18 : -0.18; // slight gravity toward flame dir
-    s.life -= 0.028;
-  }
-  jet.sparks = jet.sparks.filter(s => s.life > 0);
 }
 
 function drawJet(jet, gapEdgeY) {
@@ -205,9 +166,6 @@ function drawJet(jet, gapEdgeY) {
   const dir   = isTop ? 1 : -1;
 
   if (span < 4) return;
-
-  // Spawn sparks each draw (driven by real time, not dt)
-  spawnSparks(jet, 16, gapEdgeY);
 
   // ── CLIP to this flame's zone ──
   ctx.save();
@@ -310,31 +268,6 @@ function drawJet(jet, gapEdgeY) {
 
   ctx.restore(); // end clip
 
-  // ══ 3. SPARKS — drawn OUTSIDE clip so they fly past the gap edge ══
-  if (jet.sparks) {
-    for (const s of jet.sparks) {
-      const a = s.life / s.maxLife;
-
-      // Spark trail
-      if (s.trail.length > 1) {
-        ctx.strokeStyle = `hsla(${s.hue}, 100%, 72%, ${a * 0.55})`;
-        ctx.lineWidth   = s.r * 0.9;
-        ctx.lineCap     = 'round';
-        ctx.beginPath();
-        ctx.moveTo(s.trail[0].x, s.trail[0].y);
-        for (let ti = 1; ti < s.trail.length; ti++) {
-          ctx.lineTo(s.trail[ti].x, s.trail[ti].y);
-        }
-        ctx.stroke();
-      }
-
-      // Spark head — tiny bright dot
-      ctx.fillStyle = `hsla(55, 100%, 92%, ${a})`;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r * 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
 }
 
 // ── Fire pairs ─────────────────────────────────────────────
@@ -361,6 +294,7 @@ function spawnFirePair() {
 }
 
 function updateFirePairs(dt) {
+  const scale = frameScale(dt);
   lastFireTime += dt;
   if (lastFireTime >= PHYSICS.pipeInterval) {
     spawnFirePair();
@@ -368,7 +302,7 @@ function updateFirePairs(dt) {
   }
 
   for (const fp of firePairs) {
-    fp.x                  -= PHYSICS.pipeSpeed;
+    fp.x                  -= PHYSICS.pipeSpeed * scale;
     fp.topJet.nozzleX      = fp.x;
     fp.bottomJet.nozzleX   = fp.x;
     // Nozzles stay pinned to boundaries — never move vertically
@@ -379,8 +313,6 @@ function updateFirePairs(dt) {
     spawnJetParticles(fp.bottomJet, dt);
     updateJetParticles(fp.topJet);
     updateJetParticles(fp.bottomJet);
-    spawnSparks(fp.topJet,    dt, fp.gapY);
-    spawnSparks(fp.bottomJet, dt, fp.gapY + fireGap());
   }
 
   // Remove pairs fully off screen
@@ -427,8 +359,8 @@ function checkFireCollisions() {
 // ── Background ─────────────────────────────────────────────
 let bgX = 0;
 
-function updateBackground() {
-  bgX -= PHYSICS.pipeSpeed;
+function updateBackground(dt) {
+  bgX -= PHYSICS.pipeSpeed * frameScale(dt);
   if (bgX <= -W) bgX = 0;
 }
 
@@ -819,9 +751,9 @@ function loop(ts) {
 
   if (flapHeld) bird.holding = true;
 
-  updateBackground();
+  updateBackground(dt);
   updateFirePairs(dt);
-  bird.update();
+  bird.update(dt);
 
   // Ceiling
   if (bird.y < 0) { bird.y = 0; bird.vy = Math.max(0, bird.vy); }
@@ -848,7 +780,7 @@ function idleLoop(ts) {
   idleT += 0.035;
   bird.y = H / 2 - 20 + Math.sin(idleT) * 10;
   drawBackground();
-  updateBackground();
+  updateBackground(FRAME_MS);
   drawGround();
   bird.draw();
   requestAnimationFrame(idleLoop);

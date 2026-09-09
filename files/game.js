@@ -21,6 +21,8 @@ let difficulty = 'medium';
 let paused      = false;
 let gameOver    = false;
 let animFrameId = null;
+let countdownValue = 0;
+let countdownInterval = null;
 
 // ── Paddles ──────────────────────────────────────────────
 const player = {
@@ -58,6 +60,7 @@ let touching = false;  // true while finger is on canvas
 
 window.addEventListener('keydown', (e) => {
   keys[e.key] = true;
+  lastInputType = 'keyboard';
 
   // Spacebar = pause / resume
   if (e.key === ' ' || e.key === 'Spacebar') {
@@ -67,16 +70,20 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { keys[e.key] = false; });
 
+let lastInputType = 'mouse'; // 'mouse', 'keyboard', or 'touch'
+
 document.addEventListener('mousemove', (e) => {
   const rect = canvas.getBoundingClientRect();
   mouseY = e.clientY - rect.top;
   touching = false;
+  lastInputType = 'mouse';
 });
 
 // Touch controls — drag finger to move paddle
 canvas.addEventListener('touchstart', (e) => {
   e.preventDefault();
   touching = true;
+  lastInputType = 'touch';
   const rect = canvas.getBoundingClientRect();
   mouseY = e.touches[0].clientY - rect.top;
 }, { passive: false });
@@ -124,52 +131,76 @@ function resetGame() {
   document.getElementById('pauseBtn').textContent = '⏸ Pause';
   document.getElementById('playerScore').textContent   = '0';
   document.getElementById('computerScore').textContent = '0';
-  resetBall(1);
+  startCountdown(1);
 
   if (animFrameId) cancelAnimationFrame(animFrameId);
   gameLoop();
 }
 
+function startCountdown(direction) {
+  if (countdownInterval) clearInterval(countdownInterval);
+  countdownValue = 3;
+  resetBall(0);
+  
+  countdownInterval = setInterval(() => {
+    if (!paused) {
+      countdownValue--;
+      if (countdownValue <= 0) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+        resetBall(direction);
+      }
+    }
+  }, 1000);
+}
+
 function resetBall(direction) {
   ball.x  = canvas.width  / 2;
   ball.y  = canvas.height / 2;
-  const { ballSpeed } = DIFFICULTIES[difficulty];
-  const angle = (Math.random() * Math.PI / 3) - Math.PI / 6; // ±30°
-  ball.dx = direction * ballSpeed * Math.cos(angle);
-  ball.dy = ballSpeed * Math.sin(angle);
 
   // Reset paddles to center
   player.y   = canvas.height / 2 - PADDLE_H / 2;
   computer.y = canvas.height / 2 - PADDLE_H / 2;
   player.dy  = 0;
+
+  if (direction === 0) {
+    ball.dx = 0;
+    ball.dy = 0;
+    return;
+  }
+
+  const { ballSpeed } = DIFFICULTIES[difficulty];
+  const angle = (Math.random() * Math.PI / 3) - Math.PI / 6; // ±30°
+  ball.dx = direction * ballSpeed * Math.cos(angle);
+  ball.dy = ballSpeed * Math.sin(angle);
 }
 
 // ── Update player (acceleration-based) ──────────────────
 function updatePlayer() {
-  const targetY = mouseY - PADDLE_H / 2;
-
   if (keys['ArrowUp'] || keys['w'] || keys['W']) {
     player.dy -= ACCEL;
   } else if (keys['ArrowDown'] || keys['s'] || keys['S']) {
     player.dy += ACCEL;
-  } else if (!touching) {
-    // Mouse/touch: move toward cursor
+  } else if (lastInputType === 'mouse' || lastInputType === 'touch') {
+    // Mouse/touch: smooth lerp toward cursor for stability
     const center = player.y + PADDLE_H / 2;
     const dist   = mouseY - center;
-    if (Math.abs(dist) > 4) {
-      player.dy += Math.sign(dist) * ACCEL;
-    } else {
-      player.dy *= FRICTION;
-    }
+    player.dy = dist * 0.2;
   }
 
   // Cap speed
   const maxSpeed = 9;
   player.dy = Math.max(-maxSpeed, Math.min(maxSpeed, player.dy));
 
-  // Apply friction when no key held
-  if (!keys['ArrowUp'] && !keys['w'] && !keys['W'] &&
-      !keys['ArrowDown'] && !keys['s'] && !keys['S'] && !touching) {
+  // Apply friction when no key held and not using mouse heavily
+  if (keys['ArrowUp'] || keys['w'] || keys['W'] || keys['ArrowDown'] || keys['s'] || keys['S']) {
+    // Friction applied elsewhere if we want, but keyboard uses ACCEL
+  } else if (lastInputType === 'keyboard') {
+    // Only apply friction if we are using keyboard and stopped pressing keys
+    player.dy *= FRICTION;
+  } else {
+    // With lerp, dy is already proportional to distance, but we can still apply friction 
+    // to damp it further if needed, though the lerp factor naturally slows it down.
     player.dy *= FRICTION;
   }
 
@@ -216,7 +247,7 @@ function updateBall() {
   if (
     ball.dx < 0 &&
     ball.x - ball.radius <= player.x + player.width &&
-    ball.x - ball.radius >= player.x &&
+    ball.x + ball.radius >= player.x &&
     ball.y >= player.y - ball.radius &&
     ball.y <= player.y + PADDLE_H + ball.radius
   ) {
@@ -228,7 +259,7 @@ function updateBall() {
   if (
     ball.dx > 0 &&
     ball.x + ball.radius >= computer.x &&
-    ball.x + ball.radius <= computer.x + computer.width &&
+    ball.x - ball.radius <= computer.x + computer.width &&
     ball.y >= computer.y - ball.radius &&
     ball.y <= computer.y + PADDLE_H + ball.radius
   ) {
@@ -241,12 +272,12 @@ function updateBall() {
     computerScore++;
     updateScore();
     if (computerScore >= WIN_SCORE) { endGame('Computer'); return; }
-    resetBall(1);
+    startCountdown(1);
   } else if (ball.x + ball.radius > canvas.width) {
     playerScore++;
     updateScore();
     if (playerScore >= WIN_SCORE) { endGame('Player'); return; }
-    resetBall(-1);
+    startCountdown(-1);
   }
 }
 
@@ -337,18 +368,28 @@ function draw() {
   drawBall();
 
   if (paused) drawPauseOverlay();
+  else if (countdownValue > 0) drawCountdownOverlay();
+}
+
+function drawCountdownOverlay() {
+  ctx.fillStyle = '#fff';
+  ctx.font      = 'bold 80px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(countdownValue, canvas.width / 2, canvas.height / 2 + 25);
 }
 
 // ── Game loop ────────────────────────────────────────────
 function gameLoop() {
   if (paused || gameOver) return;
   updatePlayer();
-  updateComputer();
-  updateBall();
+  if (countdownValue <= 0) {
+    updateComputer();
+    updateBall();
+  }
   draw();
   animFrameId = requestAnimationFrame(gameLoop);
 }
 
 // ── Start ─────────────────────────────────────────────────
-resetBall(1);
+startCountdown(1);
 gameLoop();
