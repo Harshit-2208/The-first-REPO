@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Flappy Fire 🔥</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body>
 
   <!-- HUD sits above the canvas, absolutely positioned -->
@@ -49,15 +51,17 @@
       <div class="bird-icon">💀</div>
       <h2>Game Over</h2>
       <p class="final-score">Score: <span id="finalScore">0</span></p>
-      <p class="final-score" style="margin-top: 4px; font-size: 1.15rem; color: #ffaa00;">Fireballs: <span id="finalFireballs">0</span></p>
+      <p class="final-score" style="margin-top: 4px; font-size: 1.15rem; color: #ffaa00;">Fireballs: <span
+          id="finalFireballs">0</span></p>
 
       <p class="best-label" id="newBestLabel"></p>
       <button class="game-btn" id="restartBtn">🔄 Play Again</button>
     </div>
   </div>
 
-  <audio id="scoreSound" src="Aag.mp3" preload="auto"></audio>
+  <audio id="scoreSound" src="aag.mp3" preload="auto"></audio>
   <audio id="deathSound" src="death_sound.mp3" preload="auto"></audio>
   <script src="game.js"></script>
 </body>
+
 </html>

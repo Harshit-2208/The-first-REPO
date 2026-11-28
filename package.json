@@ -1,12 +1,19 @@
 {
   "name": "the-first-repo",
   "version": "1.0.0",
-  "description": "Pong Game",
+  "description": "Flappy Fire - Volcanic Arcade Game",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/*.test.mjs"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "arcade",
+    "canvas",
+    "flappy-fire",
+    "game"
+  ],
+  "author": "Harshit Kandpal",
   "license": "ISC"
 }

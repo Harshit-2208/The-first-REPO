@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flappy Fire — Volcanic Arcade</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="game-stage">
+    <canvas id="gameCanvas" aria-label="Flappy Fire interactive game arena"></canvas>
+
+    <!-- Minimal In-Game HUD -->
+    <header id="hud" class="hud hidden" aria-label="Game status">
+      <div class="hud-metrics">
+        <div class="hud-card hud-card-primary" id="hudCardScore">
+          <span class="hud-label">Score</span>
+          <span class="hud-val hud-val-hero" id="score">0</span>
+        </div>
+        <div class="hud-card" id="hudCardFireballs">
+          <span class="hud-label">Fireballs</span>
+          <span class="hud-val hud-val-accent" id="fireballCount">0</span>
+        </div>
+        <div class="hud-card" id="hudCardBest">
+          <span class="hud-label">Best</span>
+          <span class="hud-val" id="bestScore">0</span>
+        </div>
+        <div class="hud-card hud-card-mode" id="hudCardStatus">
+          <span class="hud-label" id="modeStatusLabel">Tier</span>
+          <span class="hud-val hud-val-sm" id="modeStatusVal">EASY</span>
+        </div>
+        <div class="hud-card" id="hudCardLevel">
+          <span class="hud-label">Level</span>
+          <span class="hud-val hud-val-sm" id="hudLevelBadge">Lv.1</span>
+        </div>
+      </div>
+
+      <div class="hud-secondary">
+        <div class="toast-banner hidden" id="toastBanner" aria-live="polite"></div>
+        <div class="combo-pill hidden" id="comboPill" aria-live="polite">
+          <span aria-hidden="true">🔥</span>
+          <span id="comboText">x2 COMBO</span>
+        </div>
+
+        <div class="powerup-bar" id="powerupBar" aria-label="Active power-ups">
+          <div class="pu-chip pu-shield hidden" id="puShield">
+            <span aria-hidden="true">🛡</span>
+            <span>Shield Ready</span>
+          </div>
+          <div class="pu-chip pu-double hidden" id="puDouble">
+            <span aria-hidden="true">2×</span>
+            <span>Double</span>
+            <span class="pu-time" id="puDoubleTime">10.0s</span>
+            <span class="pu-meter" aria-hidden="true"><span class="pu-meter-fill" id="puDoubleFill"></span></span>
+          </div>
+          <div class="pu-chip pu-slow hidden" id="puSlow">
+            <span aria-hidden="true">⏳</span>
+            <span>Slow-Mo</span>
+            <span class="pu-time" id="puSlowTime">7.0s</span>
+            <span class="pu-meter" aria-hidden="true"><span class="pu-meter-fill" id="puSlowFill"></span></span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="icon-btn hud-pause-btn" id="pauseBtn" aria-label="Pause game">
+        <span aria-hidden="true">❚❚</span>
+      </button>
+    </header>
+
+    <!-- Main Menu Overlay -->
+    <section class="screen-overlay" id="startScreen" aria-labelledby="mainTitle">
+      <div class="panel menu-panel">
+        <div class="menu-header">
+          <div class="brand-block">
+            <span class="eyebrow">Volcanic Arcade Edition</span>
+            <div class="brand-lockup">
+              <svg class="brand-crest" viewBox="0 0 36 36" aria-hidden="true">
+                <path
+                  d="M19.5 2C20.2 8.2 25.5 11.4 27.6 17.2C29.3 22 26.7 28.9 20.8 32.3C23.1 28.4 22.3 24.4 19.3 21.8C19.8 25.4 17.5 28.6 14.3 30.2C9.5 27.7 7 22.6 8.4 17.3C9.5 13 13 10.7 13.7 6.3C15.9 7.9 17.1 10.3 16.9 12.9C19.1 9.8 19.1 6.1 19.5 2Z"
+                  fill="url(#crestFlame)"
+                />
+                <defs>
+                  <linearGradient id="crestFlame" x1="18" y1="2" x2="18" y2="33" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#fff4c4" />
+                    <stop offset="45%" stop-color="#ffd147" />
+                    <stop offset="100%" stop-color="#ff4d00" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <h1 id="mainTitle" class="brand-title">FLAPPY FIRE</h1>
+            </div>
+          </div>
+          <div class="header-badges">
+            <div class="best-badge level-badge" aria-live="polite">
+              <span class="best-badge-label" id="menuLevelRank">Ash Initiate</span>
+              <strong class="best-badge-val" id="menuLevelNum">Lv. 1</strong>
+            </div>
+            <div class="best-badge" aria-live="polite">
+              <span class="best-badge-label" id="menuBestModeLabel">Classic Best</span>
+              <strong class="best-badge-val" id="menuBestScore">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-row">
+          <div class="character-pedestal">
+            <div class="character-frame" id="menuCharacterFrame">
+              <img
+                src="bird.png"
+                width="512"
+                height="384"
+                alt="Flappy Fire mascot character"
+                class="character-img"
+                fetchpriority="high"
+              />
+            </div>
+            <div class="loadout-summary">
+              <div class="loadout-row">
+                <span class="loadout-key">Skin</span>
+                <strong class="loadout-val" id="menuSkinLabel">Original</strong>
+              </div>
+              <div class="loadout-row">
+                <span class="loadout-key">World</span>
+                <strong class="loadout-val" id="menuWorldLabel">Volcano World</strong>
+              </div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-compact" id="openCustomizeBtn">
+              <span aria-hidden="true">🎨</span> Skins &amp; Worlds
+            </button>
+          </div>
+
+          <div class="mode-selector-block">
+            <span class="picker-heading">Select Game Mode</span>
+            <div class="mode-grid" id="modeGrid" role="group" aria-label="Game modes">
+              <button type="button" class="mode-card is-selected" data-mode="classic" aria-pressed="true">
+                <span class="mode-top"><strong>Classic</strong><span class="mode-tag">ENDLESS</span></span>
+                <span class="mode-sub">Rising volcanic intensity</span>
+              </button>
+              <button type="button" class="mode-card" data-mode="timeAttack" aria-pressed="false">
+                <span class="mode-top"><strong>Time Attack</strong><span class="mode-tag">60s SPRINT</span></span>
+                <span class="mode-sub">Max score before 00:00</span>
+              </button>
+              <button type="button" class="mode-card" data-mode="survival" aria-pressed="false">
+                <span class="mode-top"><strong>Survival</strong><span class="mode-tag">ENDURANCE</span></span>
+                <span class="mode-sub">Outlast escalating heat</span>
+              </button>
+              <button type="button" class="mode-card" data-mode="hardcore" aria-pressed="false">
+                <span class="mode-top"><strong>Hardcore</strong><span class="mode-tag">1.5× PTS</span></span>
+                <span class="mode-sub">Tight gaps &amp; fast scroll</span>
+              </button>
+            </div>
+            <p class="mode-rules" id="modeDescription">
+              Pass flame pillars, build combos, and collect fireballs.
+            </p>
+          </div>
+        </div>
+
+        <div class="powerup-legend" aria-label="Collectibles summary">
+          <span><strong class="legend-gold">☄️ Fireball</strong> +5 pts</span>
+          <span><strong class="legend-cyan">🛡 Shield</strong> 1 hit guard</span>
+          <span><strong class="legend-gold">2× Double</strong> 10s boost</span>
+          <span><strong class="legend-violet">⏳ Slow-Mo</strong> 7s chill</span>
+        </div>
+
+        <div class="menu-actions">
+          <button type="button" class="btn btn-primary" id="startBtn">
+            <span aria-hidden="true">▶</span> Start Game
+          </button>
+          <div class="menu-secondary-actions">
+            <button type="button" class="btn btn-secondary" id="openLeaderboardBtn">
+              <span aria-hidden="true">🏆</span> Leaderboard
+            </button>
+            <button type="button" class="btn btn-secondary" id="openSettingsBtn">
+              <span aria-hidden="true">⚙</span> Settings
+            </button>
+          </div>
+        </div>
+
+        <p class="controls-footnote">
+          <strong>Space / W / ↑ / Tap</strong> to flap &amp; hold for lift · <strong>P / Esc</strong> to pause
+        </p>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section class="screen-overlay screen-overlay-gameover hidden" id="gameOverScreen" aria-labelledby="gameOverTitle">
+      <div class="panel gameover-panel">
+        <div class="gameover-header">
+          <span class="mode-pill" id="finalModeBadge">CLASSIC</span>
+          <h2 id="gameOverTitle" class="gameover-title">Game Over</h2>
+          <p class="record-banner hidden" id="newBestLabel" aria-live="polite"></p>
+        </div>
+
+        <div class="results-grid">
+          <div class="result-stat result-stat-hero">
+            <span class="result-label">Final Score</span>
+            <strong class="result-val" id="finalScore">0</strong>
+          </div>
+          <div class="result-stat">
+            <span class="result-label">Mode Best</span>
+            <strong class="result-val" id="finalBestScore">0</strong>
+          </div>
+          <div class="result-stat">
+            <span class="result-label">Fireballs</span>
+            <strong class="result-val result-val-gold" id="finalFireballs">0</strong>
+          </div>
+          <div class="result-stat">
+            <span class="result-label">Best Combo</span>
+            <strong class="result-val" id="finalMaxCombo">0×</strong>
+          </div>
+          <div class="result-stat result-stat-wide hidden" id="finalSurvivalRow">
+            <span class="result-label">Time Survived</span>
+            <strong class="result-val" id="finalSurvivalTime">0.0s</strong>
+          </div>
+        </div>
+
+        <div class="unlocks-banner hidden" id="runUnlocksBox" aria-live="polite"></div>
+
+        <div class="gameover-actions">
+          <button type="button" class="btn btn-primary" id="restartBtn">
+            <span aria-hidden="true">↻</span> Play Again
+          </button>
+          <div class="menu-secondary-actions">
+            <button type="button" class="btn btn-secondary" id="gameOverMenuBtn">
+              Main Menu
+            </button>
+            <button type="button" class="btn btn-secondary" id="gameOverLeaderboardBtn">
+              <span aria-hidden="true">🏆</span> Leaderboard
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Native Modal Dialog: Pause Menu -->
+  <dialog id="pauseDialog" class="arcade-dialog" closedby="closerequest" aria-labelledby="pauseTitle">
+    <div class="dialog-shell">
+      <div class="dialog-head">
+        <h1 id="pauseTitle">Flight Paused</h1>
+        <span class="dialog-sub">Obstacles &amp; timers frozen</span>
+      </div>
+
+      <div class="dialog-stack">
+        <button type="button" class="btn btn-primary" id="resumeBtn" autofocus>
+          <span aria-hidden="true">▶</span> Resume
+        </button>
+        <button type="button" class="btn btn-secondary" id="pauseRestartBtn">
+          <span aria-hidden="true">↻</span> Restart Run
+        </button>
+        <button type="button" class="btn btn-secondary" id="pauseMenuBtn">
+          Main Menu
+        </button>
+      </div>
+
+      <div class="dialog-divider"></div>
+
+      <div class="settings-list">
+        <div class="setting-row">
+          <label for="pauseSoundToggle">Sound Effects &amp; Audio</label>
+          <input type="checkbox" id="pauseSoundToggle" class="toggle-input" />
+        </div>
+        <div class="setting-row setting-row-range">
+          <label for="pauseMasterRange">Master Volume</label>
+          <div class="range-wrap">
+            <input type="range" id="pauseMasterRange" min="0" max="100" step="5" />
+            <output id="pauseMasterOut" for="pauseMasterRange">100%</output>
+          </div>
+        </div>
+        <div class="setting-row setting-row-range">
+          <label for="pauseSfxRange">SFX Volume</label>
+          <div class="range-wrap">
+            <input type="range" id="pauseSfxRange" min="0" max="100" step="5" />
+            <output id="pauseSfxOut" for="pauseSfxRange">80%</output>
+          </div>
+        </div>
+        <div class="setting-row setting-row-range">
+          <label for="pauseMusicRange">Music Volume</label>
+          <div class="range-wrap">
+            <input type="range" id="pauseMusicRange" min="0" max="100" step="5" />
+            <output id="pauseMusicOut" for="pauseMusicRange">35%</output>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label for="pauseMotionToggle">Reduced Motion</label>
+          <input type="checkbox" id="pauseMotionToggle" class="toggle-input" />
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Settings -->
+  <dialog id="settingsDialog" class="arcade-dialog" closedby="any" aria-labelledby="settingsTitle">
+    <div class="dialog-shell">
+      <div class="dialog-head dialog-head-split">
+        <div>
+          <h1 id="settingsTitle">Settings</h1>
+          <span class="dialog-sub">Saved automatically on this device</span>
+        </div>
+        <form method="dialog">
+          <button type="submit" value="close" class="icon-btn" aria-label="Close settings">✕</button>
+        </form>
+      </div>
+
+      <section class="settings-section" aria-labelledby="audioSettingsHeading">
+        <h2 id="audioSettingsHeading" class="section-heading">Audio &amp; Motion</h2>
+        <div class="settings-list">
+          <div class="setting-row">
+            <label for="settingSoundToggle">Sound Enabled</label>
+            <input type="checkbox" id="settingSoundToggle" class="toggle-input" autofocus />
+          </div>
+          <div class="setting-row setting-row-range">
+            <label for="settingMasterRange">Master Volume</label>
+            <div class="range-wrap">
+              <input type="range" id="settingMasterRange" min="0" max="100" step="5" />
+              <output id="settingMasterOut" for="settingMasterRange">100%</output>
+            </div>
+          </div>
+          <div class="setting-row setting-row-range">
+            <label for="settingSfxRange">SFX Volume</label>
+            <div class="range-wrap">
+              <input type="range" id="settingSfxRange" min="0" max="100" step="5" />
+              <output id="settingSfxOut" for="settingSfxRange">80%</output>
+            </div>
+          </div>
+          <div class="setting-row setting-row-range">
+            <label for="settingMusicRange">Ambient Music Volume</label>
+            <div class="range-wrap">
+              <input type="range" id="settingMusicRange" min="0" max="100" step="5" />
+              <output id="settingMusicOut" for="settingMusicRange">35%</output>
+            </div>
+          </div>
+          <div class="setting-row">
+            <label for="settingMotionToggle">Reduced Motion (disables shake &amp; idle bounce)</label>
+            <input type="checkbox" id="settingMotionToggle" class="toggle-input" />
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="cuesHeading">
+        <h2 id="cuesHeading" class="section-heading">Individual Sound Effects</h2>
+        <div class="cue-grid">
+          <label class="cue-toggle"><input type="checkbox" id="cueFlapToggle" class="toggle-input" /> Flap Whoosh</label>
+          <label class="cue-toggle"><input type="checkbox" id="cuePassToggle" class="toggle-input" /> Pillar &amp; Combo Chime</label>
+          <label class="cue-toggle"><input type="checkbox" id="cueFireballToggle" class="toggle-input" /> Fireball Audio</label>
+          <label class="cue-toggle"><input type="checkbox" id="cuePowerupToggle" class="toggle-input" /> Power-Up &amp; Shield</label>
+          <label class="cue-toggle"><input type="checkbox" id="cueDeathToggle" class="toggle-input" /> Death Audio</label>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="difficultyHeading">
+        <h2 id="difficultyHeading" class="section-heading">Difficulty Tuning</h2>
+        <div class="segmented-group" id="difficultyGroup" role="group" aria-label="Difficulty preset">
+          <button type="button" class="seg-btn" data-difficulty="relaxed" aria-pressed="false">Relaxed</button>
+          <button type="button" class="seg-btn is-selected" data-difficulty="standard" aria-pressed="true">Standard</button>
+          <button type="button" class="seg-btn" data-difficulty="challenging" aria-pressed="false">Challenging</button>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="controlsHeading">
+        <h2 id="controlsHeading" class="section-heading">Controls &amp; Power-ups</h2>
+        <ul class="controls-guide">
+          <li><strong>Flap / Hold Lift:</strong> <code>Space</code>, <code>W</code>, <code>↑</code>, Mouse Click, or Screen Tap</li>
+          <li><strong>Pause / Resume:</strong> <code>P</code>, <code>Esc</code>, or the HUD Pause button</li>
+          <li><strong>Combos:</strong> Pass consecutive flame pillars cleanly for bonus points</li>
+          <li><strong>Shield:</strong> Blocks one lethal flame or lava collision with brief grace time</li>
+        </ul>
+      </section>
+
+      <form method="dialog" class="dialog-footer">
+        <button type="submit" value="close" class="btn btn-primary">Done</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Leaderboard & Progression -->
+  <dialog id="leaderboardDialog" class="arcade-dialog arcade-dialog-wide" closedby="any" aria-labelledby="leaderboardTitle">
+    <div class="dialog-shell">
+      <div class="dialog-head dialog-head-split">
+        <div>
+          <h1 id="leaderboardTitle">Profile &amp; Hall of Flame</h1>
+          <span class="dialog-sub">Career progression, offline Top 10 local records, and achievements</span>
+        </div>
+        <form method="dialog">
+          <button type="submit" value="close" class="icon-btn" aria-label="Close Profile and Hall of Flame" autofocus>✕</button>
+        </form>
+      </div>
+
+      <section class="profile-progress-card" aria-labelledby="profileLevelTitle">
+        <div class="profile-progress-head">
+          <div>
+            <h2 id="profileLevelTitle" class="profile-level-title">Level 1 · Ash Initiate</h2>
+            <p class="dialog-sub" id="profileLevelNext">Next: Level 2 (40 total score &amp; 1 run)</p>
+          </div>
+          <span class="mode-pill" id="profileUnlocksSummary">1/5 Skins · 1/4 Worlds</span>
+        </div>
+        <div class="progress-track" aria-hidden="true">
+          <span class="progress-fill" id="profileLevelBarFill"></span>
+        </div>
+      </section>
+
+      <div class="lifetime-grid lifetime-grid-six" aria-label="Lifetime career stats">
+        <div class="lifetime-card">
+          <span class="lifetime-label">Total Flights</span>
+          <strong class="lifetime-val" id="statTotalGames">0</strong>
+        </div>
+        <div class="lifetime-card">
+          <span class="lifetime-label">Total Score</span>
+          <strong class="lifetime-val" id="statTotalScore">0</strong>
+        </div>
+        <div class="lifetime-card">
+          <span class="lifetime-label">Best Score</span>
+          <strong class="lifetime-val" id="statOverallBest">0</strong>
+        </div>
+        <div class="lifetime-card">
+          <span class="lifetime-label">Fireballs</span>
+          <strong class="lifetime-val" id="statTotalFireballs">0</strong>
+        </div>
+        <div class="lifetime-card">
+          <span class="lifetime-label">Best Combo</span>
+          <strong class="lifetime-val" id="statBestCombo">0×</strong>
+        </div>
+        <div class="lifetime-card">
+          <span class="lifetime-label">Best Survival</span>
+          <strong class="lifetime-val" id="statBestSurvival">0s</strong>
+        </div>
+      </div>
+
+      <section class="settings-section" aria-labelledby="levelsHeading">
+        <h2 id="levelsHeading" class="section-heading">Level Progression</h2>
+        <ul class="levels-grid" id="levelsList"></ul>
+      </section>
+
+      <section class="settings-section" aria-labelledby="topScoresHeading">
+        <div class="profile-progress-head">
+          <h2 id="topScoresHeading" class="section-heading">Top 10 Local Scores (Offline)</h2>
+          <div class="filter-row" id="leaderboardFilterGroup" role="group" aria-label="Filter scores by game mode">
+            <button type="button" class="filter-btn is-selected" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="filter-btn" data-filter="classic" aria-pressed="false">Classic</button>
+            <button type="button" class="filter-btn" data-filter="timeAttack" aria-pressed="false">Time Attack</button>
+            <button type="button" class="filter-btn" data-filter="survival" aria-pressed="false">Survival</button>
+            <button type="button" class="filter-btn" data-filter="hardcore" aria-pressed="false">Hardcore</button>
+          </div>
+        </div>
+        <div class="mode-best-strip" id="modeBestSummary" aria-label="Personal best by mode"></div>
+        <div class="table-wrap">
+          <table class="leaderboard-table">
+            <caption class="visually-hidden">Top ten local scores saved offline in browser storage</caption>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Mode</th>
+                <th scope="col">Score</th>
+                <th scope="col">Combo</th>
+                <th scope="col">Fireballs</th>
+                <th scope="col">Date</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboardBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="achievementsHeading">
+        <h2 id="achievementsHeading" class="section-heading">Achievements &amp; Unlockables</h2>
+        <ul class="achievements-list" id="achievementsList"></ul>
+      </section>
+
+      <div class="dialog-footer dialog-footer-split">
+        <button type="button" class="btn btn-danger-ghost" id="resetProgressBtn">Reset Local Progress</button>
+        <form method="dialog">
+          <button type="submit" value="close" class="btn btn-primary">Close</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Character Skins & Worlds -->
+  <dialog id="customizeDialog" class="arcade-dialog arcade-dialog-wide" closedby="any" aria-labelledby="customizeTitle">
+    <div class="dialog-shell">
+      <div class="dialog-head dialog-head-split">
+        <div>
+          <h1 id="customizeTitle">Skins &amp; Worlds</h1>
+          <span class="dialog-sub">Original mascot preserved — unlock auras &amp; worlds as you level up</span>
+        </div>
+        <form method="dialog">
+          <button type="submit" value="close" class="icon-btn" aria-label="Close Skins and Worlds" autofocus>✕</button>
+        </form>
+      </div>
+
+      <section class="settings-section" aria-labelledby="skinsHeading">
+        <h2 id="skinsHeading" class="section-heading">Character Skins</h2>
+        <div class="customize-grid" id="skinGrid"></div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="worldsHeading">
+        <h2 id="worldsHeading" class="section-heading">Environments</h2>
+        <div class="customize-grid customize-grid-2" id="envGrid"></div>
+      </section>
+
+      <form method="dialog" class="dialog-footer">
+        <button type="submit" value="close" class="btn btn-primary">Done</button>
+      </form>
+    </div>
+  </dialog>
+
+  <audio id="scoreSound" src="aag.mp3" preload="auto"></audio>
+  <audio id="deathSound" src="death_sound.mp3" preload="auto"></audio>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
