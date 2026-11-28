@@ -16,6 +16,11 @@
     </div>
 
     <div class="hud-item">
+      <span class="hud-label">Fireballs</span>
+      <span class="hud-val" id="fireballCount">0</span>
+    </div>
+
+    <div class="hud-item">
       <span class="hud-label">Best</span>
       <span class="hud-val" id="bestScore">0</span>
     </div>
@@ -29,9 +34,9 @@
     <div class="overlay-box">
       <div class="bird-icon">🐦</div>
       <h2>Flappy Fire</h2>
-      <p>Dodge the flamethrowers in this <strong>endless run!</strong></p>
+      <p>Dodge the volcanic fire pillars in this <strong>endless run!</strong></p>
       <div class="level-list">
-        <span>🔥 How far can you go?</span>
+        <span>☄️ Collect fireballs in gaps: +5 Score & +1 Fireball!</span>
       </div>
       <p class="hint-text"><strong>Space / W / ↑ / Tap</strong> — hold for extra lift</p>
       <button class="game-btn" id="startBtn">▶ Start Game</button>
@@ -44,6 +49,7 @@
       <div class="bird-icon">💀</div>
       <h2>Game Over</h2>
       <p class="final-score">Score: <span id="finalScore">0</span></p>
+      <p class="final-score" style="margin-top: 4px; font-size: 1.15rem; color: #ffaa00;">Fireballs: <span id="finalFireballs">0</span></p>
 
       <p class="best-label" id="newBestLabel"></p>
       <button class="game-btn" id="restartBtn">🔄 Play Again</button>

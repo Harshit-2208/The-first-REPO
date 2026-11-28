@@ -20,6 +20,7 @@ function resize() {
     bird.x = BIRD_X;
     bird.y = H / 2 - 20;
   }
+  if (typeof initVolcanicEmbers === 'function' && !volcanicEmbers.length) initVolcanicEmbers();
 }
 window.addEventListener('resize', resize);
 
@@ -40,7 +41,14 @@ function frameScale(dt) {
 }
 
 // vertical gap: 42% of playable height  (wider than before)
-function fireGap()   { return (H - GROUND_H) * 0.42; }
+function getDifficulty() {
+  if (score >= 1000) return { speed: 6.0, interval: 1000, gap: 0.30, label: 'insane' };
+  if (score >= 500)  return { speed: 4.5, interval: 1300, gap: 0.35, label: 'harder' };
+  if (score >= 100)  return { speed: 3.5, interval: 1700, gap: 0.40, label: 'faster' };
+  return { speed: 2.5, interval: 2200, gap: 0.42, label: 'easy' };
+}
+
+function fireGap()   { return (H - GROUND_H) * getDifficulty().gap; }
 
 // ── Flap sound ─────────────────────────────────────────────
 
@@ -122,25 +130,45 @@ const NOZZLE_SIZE  = 28;   // nozzle head radius
 function spawnJetParticles(jet, dt) {
   jet.timer += dt;
 
-  // ── Flame puffs (big, slow, drift outward) ──
-  while (jet.timer >= 18) {
-    jet.timer -= 18;
-    const count = 6 + Math.floor(Math.random() * 5);
+  while (jet.timer >= 15) {
+    jet.timer -= 15;
+    const dir = jet.dir; // -1 = top (shoots down), 1 = bottom (shoots up)
+
+    // Billowing flame puffs with expanding hot gas
+    const count = 3 + Math.floor(Math.random() * 3);
     for (let i = 0; i < count; i++) {
-      const dir    = jet.dir; // -1 = top (shoots down), 1 = bottom (shoots up)
       const speedY = dir === -1
-        ? (2.5 + Math.random() * 4.5)
-        : -(2.5 + Math.random() * 4.5);
+        ? (3.0 + Math.random() * 5.0)
+        : -(3.0 + Math.random() * 5.0);
       jet.particles.push({
         type: 'puff',
-        x:    jet.nozzleX + (Math.random() - 0.5) * 22,
-        y:    jet.nozzleY,
-        vx:   (Math.random() - 0.5) * 1.8,
+        x:    jet.nozzleX + (Math.random() - 0.5) * 26,
+        y:    jet.nozzleY + dir * (4 + Math.random() * 12),
+        vx:   (Math.random() - 0.5) * 2.4,
         vy:   speedY,
-        life: 0.6 + Math.random() * 0.5,
+        life: 0.65 + Math.random() * 0.45,
         maxLife: 1,
-        r:    10 + Math.random() * 16,
-        hue:  12 + Math.random() * 32,
+        r:    12 + Math.random() * 18,
+        hue:  14 + Math.random() * 32,
+      });
+    }
+
+    // High velocity sparks & embers shooting along flame column
+    const sparkCount = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < sparkCount; i++) {
+      const speedY = dir === -1
+        ? (5.0 + Math.random() * 7.5)
+        : -(5.0 + Math.random() * 7.5);
+      jet.particles.push({
+        type: 'spark',
+        x:    jet.nozzleX + (Math.random() - 0.5) * 16,
+        y:    jet.nozzleY,
+        vx:   (Math.random() - 0.5) * 3.2,
+        vy:   speedY,
+        life: 0.8 + Math.random() * 0.4,
+        maxLife: 1.2,
+        r:    1.5 + Math.random() * 2.5,
+        color: ['#ffffff', '#fff388', '#ffaa22', '#ff5500'][Math.floor(Math.random() * 4)],
       });
     }
   }
@@ -150,11 +178,16 @@ function updateJetParticles(jet) {
   for (const p of jet.particles) {
     p.x    += p.vx;
     p.y    += p.vy;
-    p.vx   *= 0.92;
-    p.r    *= 0.968;
-    p.life -= 0.024;
+    p.vx   *= 0.93;
+    if (p.type === 'puff') {
+      p.r    *= 0.965;
+      p.life -= 0.022;
+    } else {
+      p.r    *= 0.98;
+      p.life -= 0.028;
+    }
   }
-  jet.particles = jet.particles.filter(p => p.life > 0 && p.r > 0.8);
+  jet.particles = jet.particles.filter(p => p.life > 0 && p.r > 0.6);
 }
 
 function drawJet(jet, gapEdgeY) {
@@ -167,110 +200,145 @@ function drawJet(jet, gapEdgeY) {
 
   if (span < 4) return;
 
-  // ── CLIP to this flame's zone ──
+  // Clip to flame column with ample width for licking tongues
   ctx.save();
   ctx.beginPath();
-  if (isTop) ctx.rect(nx - 80, 0,         160, gapEdgeY + 2);
-  else        ctx.rect(nx - 80, gapEdgeY - 2, 160, H - gapEdgeY + 2);
+  if (isTop) ctx.rect(nx - 110, 0, 220, gapEdgeY + 8);
+  else       ctx.rect(nx - 110, gapEdgeY - 8, 220, H - gapEdgeY + 8);
   ctx.clip();
 
-  // ══ 1. FLAME POLYGON BODY ══
-  // Build a closed flame shape: wide at base, pointy lobed tip.
-  const tongues = 5;
-  const baseHW  = 28; // half-width at base
+  // ══ 1. FLAME POLYGON BODY (Turbulent multi-frequency) ══
+  const tongues = 7;
+  const baseHW  = 34;
   const pts     = [];
 
-  // Left edge of base
   pts.push({ x: nx - baseHW, y: fromY });
 
-  // Left side going toward tip — generate lobe points
   for (let i = 1; i <= tongues * 2; i++) {
     const frac  = i / (tongues * 2 + 1);
-    const phase = t * 3.8 + frac * Math.PI * 2.5;
-    const lobe  = Math.sin(phase * 1.7) * (baseHW * 0.55) * (1 - frac * 0.6);
-    const w     = baseHW * (1 - frac * 0.88) + lobe;
+    const phase = t * 5.2 + frac * Math.PI * 3.2;
+    const wave1 = Math.sin(phase * 1.9) * (baseHW * 0.6);
+    const wave2 = Math.cos(t * 9.1 + frac * 6) * (baseHW * 0.3);
+    const w     = (baseHW * (1 - frac * 0.78) + wave1 + wave2);
     pts.push({ x: nx - Math.abs(w), y: fromY + dir * span * frac });
   }
 
-  // Tip point
-  const tipWobble = Math.sin(t * 5.1) * 6;
-  pts.push({ x: nx + tipWobble, y: fromY + dir * span * 0.97 });
+  // Tip point with energetic turbulent licking
+  const tipWobble = Math.sin(t * 8.5) * 8 + Math.cos(t * 14) * 4;
+  pts.push({ x: nx + tipWobble, y: fromY + dir * span * (0.98 + 0.04 * Math.sin(t * 12)) });
 
-  // Right side (mirror)
+  // Right side (mirror with wave offset)
   for (let i = tongues * 2; i >= 1; i--) {
     const frac  = i / (tongues * 2 + 1);
-    const phase = t * 3.8 + frac * Math.PI * 2.5 + Math.PI;
-    const lobe  = Math.sin(phase * 1.7) * (baseHW * 0.55) * (1 - frac * 0.6);
-    const w     = baseHW * (1 - frac * 0.88) + lobe;
+    const phase = t * 5.2 + frac * Math.PI * 3.2 + Math.PI * 0.7;
+    const wave1 = Math.sin(phase * 1.9) * (baseHW * 0.6);
+    const wave2 = Math.cos(t * 9.1 + frac * 6 + 1.2) * (baseHW * 0.3);
+    const w     = (baseHW * (1 - frac * 0.78) + wave1 + wave2);
     pts.push({ x: nx + Math.abs(w), y: fromY + dir * span * frac });
   }
 
-  // Right edge of base
   pts.push({ x: nx + baseHW, y: fromY });
 
-  // Draw filled flame shape with gradient
+  // Outer Mantle Gradient
   const flameGrd = ctx.createLinearGradient(nx, fromY, nx, fromY + dir * span);
-  flameGrd.addColorStop(0,    'rgba(255,255,180,0.95)');  // white-yellow at base
-  flameGrd.addColorStop(0.12, 'rgba(255,200,30,0.92)');   // bright yellow
-  flameGrd.addColorStop(0.35, 'rgba(255,100,0,0.85)');    // orange
-  flameGrd.addColorStop(0.65, 'rgba(220,30,0,0.65)');     // deep red
-  flameGrd.addColorStop(0.85, 'rgba(150,10,0,0.30)');     // dark red
-  flameGrd.addColorStop(1,    'rgba(80,0,0,0)');          // transparent tip
+  flameGrd.addColorStop(0,    'rgba(255, 255, 200, 0.98)');
+  flameGrd.addColorStop(0.15, 'rgba(255, 190, 30, 0.94)');
+  flameGrd.addColorStop(0.40, 'rgba(255, 90, 0, 0.88)');
+  flameGrd.addColorStop(0.70, 'rgba(220, 25, 0, 0.68)');
+  flameGrd.addColorStop(0.90, 'rgba(150, 10, 0, 0.32)');
+  flameGrd.addColorStop(1,    'rgba(70, 0, 0, 0)');
 
+  ctx.shadowColor = '#ff4400';
+  ctx.shadowBlur  = 22;
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) {
     const prev = pts[i - 1];
     const cur  = pts[i];
-    const mx   = (prev.x + cur.x) / 2;
-    const my   = (prev.y + cur.y) / 2;
-    ctx.quadraticCurveTo(prev.x, prev.y, mx, my);
+    ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + cur.x) / 2, (prev.y + cur.y) / 2);
   }
   ctx.closePath();
   ctx.fillStyle = flameGrd;
   ctx.fill();
+  ctx.shadowBlur = 0;
 
-  // ── Brighter inner core (narrower polygon, same shape) ──
-  const innerPts = pts.map(p => ({
-    x: nx + (p.x - nx) * 0.42,
+  // ══ 2. MID INTENSE COMBUSTION ZONE ══
+  const midPts = pts.map(p => ({
+    x: nx + (p.x - nx) * 0.62 + Math.sin(t * 11 + p.y * 0.05) * 3,
     y: p.y,
   }));
-  const innerGrd = ctx.createLinearGradient(nx, fromY, nx, fromY + dir * span * 0.75);
-  innerGrd.addColorStop(0,    'rgba(255,255,230,0.98)');
-  innerGrd.addColorStop(0.20, 'rgba(255,230,80,0.90)');
-  innerGrd.addColorStop(0.55, 'rgba(255,130,0,0.55)');
-  innerGrd.addColorStop(1,    'rgba(255,60,0,0)');
+  const midGrd = ctx.createLinearGradient(nx, fromY, nx, fromY + dir * span * 0.85);
+  midGrd.addColorStop(0,    'rgba(255, 255, 240, 1.0)');
+  midGrd.addColorStop(0.20, 'rgba(255, 220, 70, 0.92)');
+  midGrd.addColorStop(0.60, 'rgba(255, 120, 0, 0.65)');
+  midGrd.addColorStop(1,    'rgba(255, 40, 0, 0)');
 
   ctx.beginPath();
-  ctx.moveTo(innerPts[0].x, innerPts[0].y);
-  for (let i = 1; i < innerPts.length; i++) {
-    const prev = innerPts[i - 1];
-    const cur  = innerPts[i];
+  ctx.moveTo(midPts[0].x, midPts[0].y);
+  for (let i = 1; i < midPts.length; i++) {
+    const prev = midPts[i - 1];
+    const cur  = midPts[i];
     ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + cur.x) / 2, (prev.y + cur.y) / 2);
   }
   ctx.closePath();
-  ctx.fillStyle = innerGrd;
+  ctx.fillStyle = midGrd;
   ctx.fill();
 
-  // ══ 2. FLAME PUFF PARTICLES ══
+  // ══ 3. WHITE-HOT ROARING INNER JET CORE ══
+  const corePts = pts.map(p => ({
+    x: nx + (p.x - nx) * 0.28 + Math.cos(t * 15 + p.y * 0.08) * 2,
+    y: fromY + (p.y - fromY) * 0.72,
+  }));
+  const coreGrd = ctx.createLinearGradient(nx, fromY, nx, fromY + dir * span * 0.65);
+  coreGrd.addColorStop(0,    'rgba(255, 255, 255, 1.0)');
+  coreGrd.addColorStop(0.25, 'rgba(255, 250, 180, 0.95)');
+  coreGrd.addColorStop(0.70, 'rgba(255, 170, 40, 0.6)');
+  coreGrd.addColorStop(1,    'rgba(255, 80, 0, 0)');
+
+  ctx.shadowColor = '#ffffaa';
+  ctx.shadowBlur  = 12;
+  ctx.beginPath();
+  ctx.moveTo(corePts[0].x, corePts[0].y);
+  for (let i = 1; i < corePts.length; i++) {
+    const prev = corePts[i - 1];
+    const cur  = corePts[i];
+    ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + cur.x) / 2, (prev.y + cur.y) / 2);
+  }
+  ctx.closePath();
+  ctx.fillStyle = coreGrd;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // ══ 4. PARTICLES: SPARKS AND BILLOWING FLAME PUFFS ══
   for (const p of jet.particles) {
-    if (p.type !== 'puff') continue;
-    const a   = (p.life / p.maxLife);
-    const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-    grd.addColorStop(0,   `hsla(${p.hue + 30}, 100%, 75%, ${a * 0.80})`);
-    grd.addColorStop(0.4, `hsla(${p.hue},      100%, 55%, ${a * 0.55})`);
-    grd.addColorStop(1,   `hsla(${p.hue - 10}, 100%, 35%, 0)`);
-    ctx.fillStyle = grd;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-    ctx.fill();
+    if (p.type === 'spark') {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (p.type === 'puff') {
+      const a = (p.life / p.maxLife);
+      const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+      grd.addColorStop(0,   `hsla(${p.hue + 30}, 100%, 80%, ${a * 0.85})`);
+      grd.addColorStop(0.4, `hsla(${p.hue},      100%, 55%, ${a * 0.60})`);
+      grd.addColorStop(0.8, `hsla(${p.hue - 15}, 90%, 35%, ${a * 0.25})`);
+      grd.addColorStop(1,   `hsla(${p.hue - 25}, 80%, 20%, 0)`);
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.restore(); // end clip
-
 }
 
-// ── Fire pairs ─────────────────────────────────────────────
+// ── Fire pairs & Fireballs ──────────────────────────────────
 let firePairs    = [];
 let lastFireTime = 0;
 
@@ -282,27 +350,40 @@ function spawnFirePair() {
   const gapY    = minGapY + Math.random() * (maxGapY - minGapY);
 
   const nx = W + 40;
+  const hasFireball = Math.random() < 0.5;
+
   firePairs.push({
     x: nx,
     gapY,
+    gap,
     scored: false,
     // Top nozzle is FIXED to ceiling (y=0), flame shoots DOWN to gapY
     topJet:    makeJet(nx, 0,           -1),
     // Bottom nozzle is FIXED to ground (y=H-GROUND_H), flame shoots UP to gapY+gap
     bottomJet: makeJet(nx, H - GROUND_H, 1),
+    // Fireball placed randomly inside the gap (~50% chance)
+    fireball: hasFireball ? {
+      x: nx,
+      y: gapY + gap / 2,
+      r: 18,
+      collected: false,
+      hoverOffset: Math.random() * Math.PI * 2,
+      particles: [],
+    } : null,
   });
 }
 
 function updateFirePairs(dt) {
   const scale = frameScale(dt);
+  const diff = getDifficulty();
   lastFireTime += dt;
-  if (lastFireTime >= PHYSICS.pipeInterval) {
+  if (lastFireTime >= diff.interval) {
     spawnFirePair();
     lastFireTime = 0;
   }
 
   for (const fp of firePairs) {
-    fp.x                  -= PHYSICS.pipeSpeed * scale;
+    fp.x                  -= diff.speed * scale;
     fp.topJet.nozzleX      = fp.x;
     fp.bottomJet.nozzleX   = fp.x;
     // Nozzles stay pinned to boundaries — never move vertically
@@ -313,36 +394,136 @@ function updateFirePairs(dt) {
     spawnJetParticles(fp.bottomJet, dt);
     updateJetParticles(fp.topJet);
     updateJetParticles(fp.bottomJet);
+
+    // Update fireball floating motion and trail particles
+    if (fp.fireball && !fp.fireball.collected) {
+      fp.fireball.x = fp.x;
+      fp.fireball.y = fp.gapY + (fp.gap / 2) + Math.sin(performance.now() / 240 + fp.fireball.hoverOffset) * 8;
+
+      if (Math.random() < 0.45) {
+        fp.fireball.particles.push({
+          x: fp.fireball.x + (Math.random() - 0.5) * 8,
+          y: fp.fireball.y + (Math.random() - 0.5) * 8,
+          vx: 1.2 + Math.random() * 2,
+          vy: (Math.random() - 0.5) * 1.5,
+          r: 2 + Math.random() * 3,
+          alpha: 0.8,
+          color: ['#ffee33', '#ff8800', '#ff3300'][Math.floor(Math.random() * 3)],
+        });
+      }
+      for (const p of fp.fireball.particles) {
+        p.x += p.vx * scale;
+        p.y += p.vy * scale;
+        p.r *= 0.94;
+        p.alpha -= 0.035;
+      }
+      fp.fireball.particles = fp.fireball.particles.filter(p => p.alpha > 0 && p.r > 0.5);
+    }
   }
 
   // Remove pairs fully off screen
   firePairs = firePairs.filter(fp => fp.x + 80 > 0);
 }
 
+function drawFireball(fb) {
+  const t = performance.now() / 1000;
+  const pulse = Math.sin(t * 8 + fb.hoverOffset) * 2;
+  const r = fb.r + pulse;
+
+  // Trailing embers
+  for (const p of fb.particles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.alpha);
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.save();
+  // Outer fiery aura
+  const auraGrd = ctx.createRadialGradient(fb.x, fb.y, 0, fb.x, fb.y, r * 2.4);
+  auraGrd.addColorStop(0, 'rgba(255, 140, 0, 0.65)');
+  auraGrd.addColorStop(0.5, 'rgba(255, 60, 0, 0.35)');
+  auraGrd.addColorStop(1, 'rgba(255, 0, 0, 0)');
+  ctx.fillStyle = auraGrd;
+  ctx.beginPath();
+  ctx.arc(fb.x, fb.y, r * 2.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Core sphere
+  const bodyGrd = ctx.createRadialGradient(fb.x - r * 0.3, fb.y - r * 0.3, 1, fb.x, fb.y, r);
+  bodyGrd.addColorStop(0, '#ffffff');
+  bodyGrd.addColorStop(0.2, '#fff144');
+  bodyGrd.addColorStop(0.55, '#ff7700');
+  bodyGrd.addColorStop(0.85, '#e02200');
+  bodyGrd.addColorStop(1, '#800000');
+
+  ctx.shadowColor = '#ff6600';
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = bodyGrd;
+  ctx.beginPath();
+  ctx.arc(fb.x, fb.y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Comet / Fireball icon in center
+  ctx.font = `${Math.round(r * 1.35)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('☄️', fb.x, fb.y + 1);
+
+  ctx.restore();
+}
+
 function drawFirePairs() {
   for (const fp of firePairs) {
     drawJet(fp.topJet,    fp.gapY);
-    drawJet(fp.bottomJet, fp.gapY + fireGap());
+    drawJet(fp.bottomJet, fp.gapY + (fp.gap || fireGap()));
+    if (fp.fireball && !fp.fireball.collected) {
+      drawFireball(fp.fireball);
+    }
   }
 }
 
 // ── Collision ──────────────────────────────────────────────
 function checkFireCollisions() {
   const hb  = bird.hitbox();
-  const gap = fireGap();
 
   for (const fp of firePairs) {
+    const gap = fp.gap || fireGap();
+
+    // Check fireball collection (+1 fireball, +5 score)
+    if (fp.fireball && !fp.fireball.collected) {
+      const fb = fp.fireball;
+      const bx = bird.x + bird.w / 2;
+      const by = bird.y + bird.h / 2;
+      const dist = Math.hypot(bx - fb.x, by - fb.y);
+      if (dist < (bird.w * 0.42 + fb.r)) {
+        fb.collected = true;
+        fireballs++;
+        score += 5;
+        updateScoreDisplay();
+        saveBest();
+        spawnFloatingText('+5 ☄️', fb.x, fb.y);
+        spawnCollectParticles(fb.x, fb.y);
+
+        const scoreSound = document.getElementById('scoreSound');
+        if (scoreSound) {
+          scoreSound.currentTime = 0;
+          scoreSound.volume = 1;
+          scoreSound.play().catch((e) => { console.warn("Score audio play blocked or failed:", e); });
+        }
+      }
+    }
+
     // Score when bird passes the flame column x
     if (!fp.scored && bird.x > fp.x + 30) {
       fp.scored = true; score++;
       updateScoreDisplay(); saveBest();
-      
-      const scoreSound = document.getElementById('scoreSound');
-      if (scoreSound) {
-        scoreSound.currentTime = 0;
-        scoreSound.volume = 1;
-        scoreSound.play().catch((e) => { console.warn("Score audio play blocked or failed:", e); });
-      }
     }
 
     // Flame column collision: bird is within the horizontal width of the flame
@@ -356,18 +537,270 @@ function checkFireCollisions() {
   return false;
 }
 
-// ── Background ─────────────────────────────────────────────
+// ── Volcanic Background & Scenery ─────────────────────────
 let bgX = 0;
+let bgFarX = 0;
+let bgMidX = 0;
+let volcanicEmbers = [];
+
+function initVolcanicEmbers() {
+  volcanicEmbers = [];
+  const count = 45;
+  const width = W || window.innerWidth || 1200;
+  const height = H || window.innerHeight || 800;
+  for (let i = 0; i < count; i++) {
+    volcanicEmbers.push({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      vx: -(0.5 + Math.random() * 1.5),
+      vy: -(0.4 + Math.random() * 1.2),
+      r: 1 + Math.random() * 2.5,
+      alpha: 0.3 + Math.random() * 0.7,
+      pulse: Math.random() * Math.PI * 2,
+      color: ['#ffdd44', '#ff8800', '#ff3300', '#ffaa22'][Math.floor(Math.random() * 4)],
+    });
+  }
+}
+
+function updateAndDrawVolcanicEmbers(dt) {
+  const scale = frameScale(dt);
+  const playH = H - GROUND_H;
+  for (const e of volcanicEmbers) {
+    e.x += e.vx * scale;
+    e.y += e.vy * scale;
+    e.pulse += 0.05 * scale;
+
+    if (e.x < -20) e.x = W + 20;
+    if (e.y < -20) {
+      e.y = playH + Math.random() * 20;
+      e.x = Math.random() * W;
+    }
+
+    const a = Math.max(0.1, Math.min(1, e.alpha + Math.sin(e.pulse) * 0.25));
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = e.color;
+    ctx.shadowColor = e.color;
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
 
 function updateBackground(dt) {
-  bgX -= PHYSICS.pipeSpeed * frameScale(dt);
+  const speed = getDifficulty().speed * frameScale(dt);
+  bgX -= speed;
   if (bgX <= -W) bgX = 0;
+
+  bgFarX -= speed * 0.12;
+  if (bgFarX <= -W * 2) bgFarX = 0;
+
+  bgMidX -= speed * 0.35;
+  if (bgMidX <= -W * 2) bgMidX = 0;
+}
+
+function drawVolcanicSky() {
+  const skyGrd = ctx.createLinearGradient(0, 0, 0, H - GROUND_H);
+  skyGrd.addColorStop(0,    '#0e0403'); // deep ash sky
+  skyGrd.addColorStop(0.35, '#220804'); // smoky ember brown-red
+  skyGrd.addColorStop(0.65, '#481005'); // burning volcanic red
+  skyGrd.addColorStop(0.85, '#781c03'); // fiery horizon
+  skyGrd.addColorStop(1.0,  '#b33600'); // magma glow at ground level
+  ctx.fillStyle = skyGrd;
+  ctx.fillRect(0, 0, W, H - GROUND_H);
+
+  // Distant glowing volcanic horizon haze
+  const hazeGrd = ctx.createLinearGradient(0, (H - GROUND_H) * 0.45, 0, H - GROUND_H);
+  hazeGrd.addColorStop(0, 'rgba(255, 60, 0, 0)');
+  hazeGrd.addColorStop(0.5, 'rgba(255, 80, 0, 0.14)');
+  hazeGrd.addColorStop(1, 'rgba(255, 130, 0, 0.30)');
+  ctx.fillStyle = hazeGrd;
+  ctx.fillRect(0, (H - GROUND_H) * 0.45, W, (H - GROUND_H) * 0.55);
+}
+
+function drawVolcanoPlume(vx, vy, t) {
+  for (let i = 0; i < 10; i++) {
+    const progress = ((t * 0.32 + i * 0.1) % 1);
+    const py = vy - progress * (H * 0.45);
+    const px = vx - Math.sin(progress * 2.5) * 45 - progress * 40;
+    const r = 18 + progress * 75;
+    const alpha = Math.sin(progress * Math.PI) * 0.38;
+
+    const smokeGrd = ctx.createRadialGradient(px, py, 0, px, py, r);
+    smokeGrd.addColorStop(0,    `rgba(255, 90, 20, ${alpha * 0.85})`);
+    smokeGrd.addColorStop(0.35, `rgba(60, 20, 15, ${alpha * 0.7})`);
+    smokeGrd.addColorStop(0.75, `rgba(30, 10, 8, ${alpha * 0.4})`);
+    smokeGrd.addColorStop(1,    'rgba(15, 5, 4, 0)');
+    ctx.fillStyle = smokeGrd;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Intense glow at crater mouth
+  const mouthGlow = ctx.createRadialGradient(vx, vy, 0, vx, vy, 70);
+  mouthGlow.addColorStop(0,   `rgba(255, 190, 60, ${0.55 + 0.25 * Math.sin(t * 3)})`);
+  mouthGlow.addColorStop(0.5, 'rgba(255, 70, 0, 0.28)');
+  mouthGlow.addColorStop(1,   'rgba(255, 0, 0, 0)');
+  ctx.fillStyle = mouthGlow;
+  ctx.beginPath();
+  ctx.arc(vx, vy, 70, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawMountainLava(vx, vy, baseW, gY, t) {
+  const pulse = Math.sin(t * 2.5);
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, ${100 + Math.round(pulse * 30)}, 0, 0.85)`;
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = '#ff6600';
+  ctx.shadowBlur = 8;
+
+  // Main lava river 1 (left slope)
+  ctx.beginPath();
+  ctx.moveTo(vx - 10, vy + 4);
+  ctx.quadraticCurveTo(vx - 35, vy + (gY - vy) * 0.3, vx - 50, vy + (gY - vy) * 0.55);
+  ctx.quadraticCurveTo(vx - 90, vy + (gY - vy) * 0.75, vx - 140, gY);
+  ctx.stroke();
+
+  // Branch
+  ctx.beginPath();
+  ctx.moveTo(vx - 45, vy + (gY - vy) * 0.45);
+  ctx.quadraticCurveTo(vx - 15, vy + (gY - vy) * 0.7, vx + 10, gY);
+  ctx.stroke();
+
+  // Main lava river 2 (right slope)
+  ctx.beginPath();
+  ctx.moveTo(vx + 8, vy + 4);
+  ctx.quadraticCurveTo(vx + 40, vy + (gY - vy) * 0.35, vx + 65, vy + (gY - vy) * 0.6);
+  ctx.quadraticCurveTo(vx + 110, vy + (gY - vy) * 0.8, vx + 180, gY);
+  ctx.stroke();
+
+  // Hot golden filament
+  ctx.strokeStyle = `rgba(255, 240, 150, ${0.7 + pulse * 0.2})`;
+  ctx.lineWidth = 1;
+  ctx.shadowBlur = 4;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawDistantVolcanoes(t) {
+  const gY = H - GROUND_H;
+  const loopW = Math.max(W * 1.5, 1200);
+  const ox = ((bgFarX % loopW) + loopW) % loopW;
+
+  for (let offset = -loopW; offset <= W + loopW; offset += loopW) {
+    const vx = offset + ox + 350;
+    const peakY = gY - H * 0.46;
+    const baseW = 550;
+    const craterW = 75;
+
+    ctx.save();
+    const vGrd = ctx.createLinearGradient(vx, peakY, vx, gY);
+    vGrd.addColorStop(0, '#2d0c06');
+    vGrd.addColorStop(0.4, '#1c0704');
+    vGrd.addColorStop(1, '#110402');
+    ctx.fillStyle = vGrd;
+
+    ctx.beginPath();
+    ctx.moveTo(vx - baseW, gY);
+    ctx.lineTo(vx - baseW * 0.6, gY - (gY - peakY) * 0.35);
+    ctx.lineTo(vx - baseW * 0.45, gY - (gY - peakY) * 0.48);
+    ctx.lineTo(vx - craterW / 2 - 15, peakY + 8);
+    ctx.lineTo(vx - craterW / 2, peakY);
+    ctx.lineTo(vx + craterW / 2, peakY);
+    ctx.lineTo(vx + craterW / 2 + 15, peakY + 8);
+    ctx.lineTo(vx + baseW * 0.4, gY - (gY - peakY) * 0.52);
+    ctx.lineTo(vx + baseW * 0.65, gY - (gY - peakY) * 0.3);
+    ctx.lineTo(vx + baseW, gY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Caldera glowing lake
+    const calderaGrd = ctx.createRadialGradient(vx, peakY + 4, 2, vx, peakY + 4, craterW);
+    calderaGrd.addColorStop(0, 'rgba(255, 255, 180, 0.95)');
+    calderaGrd.addColorStop(0.3, 'rgba(255, 140, 0, 0.85)');
+    calderaGrd.addColorStop(0.7, 'rgba(200, 30, 0, 0.5)');
+    calderaGrd.addColorStop(1, 'rgba(100, 0, 0, 0)');
+    ctx.fillStyle = calderaGrd;
+    ctx.beginPath();
+    ctx.ellipse(vx, peakY + 2, craterW * 0.7, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawVolcanoPlume(vx, peakY, t);
+    drawMountainLava(vx, peakY, baseW, gY, t);
+
+    ctx.restore();
+  }
+}
+
+function drawJaggedPeak(vx, gY, width, peakY, topCol, botCol, t, phase) {
+  ctx.save();
+  const vGrd = ctx.createLinearGradient(vx, peakY, vx, gY);
+  vGrd.addColorStop(0, topCol);
+  vGrd.addColorStop(1, botCol);
+  ctx.fillStyle = vGrd;
+
+  const hw = width / 2;
+  ctx.beginPath();
+  ctx.moveTo(vx - hw, gY);
+  ctx.lineTo(vx - hw * 0.7, gY - (gY - peakY) * 0.38);
+  ctx.lineTo(vx - hw * 0.5, gY - (gY - peakY) * 0.5);
+  ctx.lineTo(vx - hw * 0.25, gY - (gY - peakY) * 0.82);
+  ctx.lineTo(vx, peakY);
+  ctx.lineTo(vx + hw * 0.3, gY - (gY - peakY) * 0.75);
+  ctx.lineTo(vx + hw * 0.55, gY - (gY - peakY) * 0.45);
+  ctx.lineTo(vx + hw * 0.8, gY - (gY - peakY) * 0.22);
+  ctx.lineTo(vx + hw, gY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Glowing lava stream on peak
+  const pulse = Math.sin(t * 3 + phase);
+  ctx.strokeStyle = `rgba(255, ${80 + Math.round(pulse * 40)}, 0, 0.9)`;
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = '#ff5500';
+  ctx.shadowBlur = 6;
+  ctx.beginPath();
+  ctx.moveTo(vx, peakY + 2);
+  ctx.quadraticCurveTo(vx - 20, peakY + (gY - peakY) * 0.4, vx - 35, gY);
+  ctx.moveTo(vx + 4, peakY + 2);
+  ctx.quadraticCurveTo(vx + 25, peakY + (gY - peakY) * 0.5, vx + 50, gY);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.restore();
+}
+
+function drawMidgroundVolcanoes(t) {
+  const gY = H - GROUND_H;
+  const loopW = Math.max(W * 1.2, 900);
+  const ox = ((bgMidX % loopW) + loopW) % loopW;
+
+  for (let offset = -loopW; offset <= W + loopW; offset += loopW) {
+    drawJaggedPeak(offset + ox + 120, gY, 380, gY - H * 0.34, '#38120a', '#1e0804', t, 0);
+    drawJaggedPeak(offset + ox + 560, gY, 440, gY - H * 0.38, '#42160c', '#220a05', t, 1.4);
+    drawJaggedPeak(offset + ox + 940, gY, 360, gY - H * 0.26, '#320f08', '#1a0603', t, 2.7);
+  }
 }
 
 function drawBackground() {
-  // White background
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, W, H - GROUND_H);
+  const t = performance.now() / 1000;
+
+  // 1. Apocalyptic volcanic sky
+  drawVolcanicSky();
+
+  // 2. Parallax distant volcano with active caldera & plume
+  drawDistantVolcanoes(t);
+
+  // 3. Parallax midground volcanoes with cascading lava streams
+  drawMidgroundVolcanoes(t);
+
+  // 4. Floating atmospheric embers
+  updateAndDrawVolcanicEmbers(FRAME_MS);
 }
 
 function drawGround() {
@@ -554,10 +987,87 @@ function drawGround() {
 
 // ── Score / HUD ────────────────────────────────────────────
 let score     = 0;
+let fireballs = 0;
 let bestScore = parseInt(localStorage.getItem('flappyFireBest') || '0');
+let floatingTexts    = [];
+let collectParticles = [];
+
+function spawnFloatingText(text, x, y) {
+  floatingTexts.push({
+    text,
+    x,
+    y,
+    vy: -2,
+    life: 1.0,
+  });
+}
+
+function updateAndDrawFloatingTexts(dt) {
+  const scale = frameScale(dt);
+  for (const ft of floatingTexts) {
+    ft.y += ft.vy * scale;
+    ft.life -= 0.022;
+  }
+  floatingTexts = floatingTexts.filter(ft => ft.life > 0);
+
+  for (const ft of floatingTexts) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, ft.life);
+    ctx.font = 'bold 24px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+    ctx.lineWidth = 4;
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillStyle = '#ffea00';
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  }
+}
+
+function spawnCollectParticles(x, y) {
+  for (let i = 0; i < 20; i++) {
+    const angle = (Math.PI * 2 * i) / 20 + (Math.random() - 0.5) * 0.4;
+    const speed = 2 + Math.random() * 5;
+    collectParticles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: 3 + Math.random() * 5,
+      life: 1.0,
+      color: ['#ffffff', '#ffea00', '#ff8800', '#ff3300'][Math.floor(Math.random() * 4)],
+    });
+  }
+}
+
+function updateAndDrawCollectParticles(dt) {
+  const scale = frameScale(dt);
+  for (const p of collectParticles) {
+    p.x += p.vx * scale;
+    p.y += p.vy * scale;
+    p.r *= 0.94;
+    p.life -= 0.035;
+  }
+  collectParticles = collectParticles.filter(p => p.life > 0 && p.r > 0.6);
+
+  for (const p of collectParticles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
 
 function updateScoreDisplay() {
   document.getElementById('score').textContent = score;
+  const fbEl = document.getElementById('fireballCount');
+  if (fbEl) fbEl.textContent = fireballs;
 }
 
 function saveBest() {
@@ -572,10 +1082,19 @@ function drawHUD() {
   const fs = Math.round(Math.min(W, H) * 0.07);
   ctx.textAlign   = 'center';
   ctx.font        = `bold ${fs}px Arial`;
-  ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 5;
   ctx.strokeText(score, W / 2, fs + 12);
-  ctx.fillStyle   = '#222';
+  ctx.fillStyle   = '#ffffff';
   ctx.fillText(score, W / 2, fs + 12);
+
+  const diffLabel = getDifficulty().label;
+  const diffFs = Math.round(fs * 0.4);
+  ctx.font = `bold ${diffFs}px Arial`;
+  const diffY = fs + 12 + diffFs * 1.5;
+  ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 4;
+  ctx.strokeText(diffLabel.toUpperCase(), W / 2, diffY);
+  ctx.fillStyle = diffLabel === 'insane' ? '#ff4400' : diffLabel === 'harder' ? '#ff8800' : diffLabel === 'faster' ? '#ffcc00' : '#88ff88';
+  ctx.fillText(diffLabel.toUpperCase(), W / 2, diffY);
 }
 
 // ── Death flash & particles ────────────────────────────────
@@ -668,8 +1187,11 @@ let animFrameId = null;
 
 function startGame() {
   score          = 0;
+  fireballs      = 0;
   firePairs      = [];
   deathParticles = [];
+  collectParticles = [];
+  floatingTexts  = [];
   lastFireTime   = 0;
   flashAlpha     = 0;
   idleT          = 0;
@@ -703,6 +1225,8 @@ function killBird() {
   }
 
   document.getElementById('finalScore').textContent   = score;
+  const finalFb = document.getElementById('finalFireballs');
+  if (finalFb) finalFb.textContent = fireballs;
   document.getElementById('newBestLabel').textContent =
     score > 0 && score >= bestScore ? '🏆 New Best!' : '';
   document.getElementById('gameOverScreen').style.display = 'flex';
@@ -721,8 +1245,12 @@ function deathLoop(ts) {
   drawGround();
   bird.draw();
   drawDeathParticles();
+  updateAndDrawCollectParticles(16);
+  updateAndDrawFloatingTexts(16);
   drawFlash();
-  if (deathParticles.length > 0 || flashAlpha > 0) requestAnimationFrame(deathLoop);
+  if (deathParticles.length > 0 || flashAlpha > 0 || collectParticles.length > 0 || floatingTexts.length > 0) {
+    requestAnimationFrame(deathLoop);
+  }
 }
 
 function drawPauseOverlay() {
@@ -767,6 +1295,8 @@ function loop(ts) {
   drawGround();
   bird.draw();
   drawDeathParticles();
+  updateAndDrawCollectParticles(dt);
+  updateAndDrawFloatingTexts(dt);
   drawHUD();
   drawFlash();
 
